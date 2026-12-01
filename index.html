@@ -2,32 +2,34 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#eaf1f8">
 <title>Flag Detection</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&display=swap" rel="stylesheet">
 <style>
-:root{--ink:#14213d;--paper:#eaf1f8;--card:#fff;--red:#e63946;--blue:#2a5bd7;--muted:#5b6b82;--line:#d5deea}
+:root{--ink:#14213d;--paper:#eaf1f8;--card:#fff;--red:#e63946;--blue:#2a5bd7;--muted:#5b6b82;--line:#d5deea;--pad:clamp(16px,4vw,48px)}
 *{box-sizing:border-box;margin:0}
-body{background:var(--paper);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;min-height:100vh;padding:clamp(20px,4vw,48px)}
+body{background:var(--paper);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;min-height:100vh;
+  padding:max(var(--pad),env(safe-area-inset-top)) max(var(--pad),env(safe-area-inset-right)) max(var(--pad),env(safe-area-inset-bottom)) max(var(--pad),env(safe-area-inset-left))}
 .wrap{max-width:1040px;margin:0 auto}
 h1,h2{font-family:"Bricolage Grotesque",system-ui,sans-serif;letter-spacing:-.02em}
-h1{font-size:clamp(2.4rem,6vw,4rem);font-weight:800;line-height:1}
+h1{font-size:clamp(2.2rem,6vw,4rem);font-weight:800;line-height:1}
 .sub{color:var(--muted);margin:12px 0 32px;font-size:1.05rem;max-width:52ch}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:start}
-@media(max-width:780px){.grid{grid-template-columns:1fr}}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;align-items:start}
 .cam{position:relative;aspect-ratio:1;background:var(--ink);border-radius:28px;overflow:hidden;display:grid;place-items:center;border-left:10px solid var(--red)}
-.cam canvas{width:100%;height:100%;object-fit:cover;display:block}
-.off{color:#c9d4e6;text-align:center;padding:24px}
-.off p{margin-bottom:18px}
-button{font:inherit;font-weight:600;background:var(--red);color:#fff;border:0;border-radius:999px;padding:12px 26px;cursor:pointer}
+.cam canvas{width:100%;height:100%;display:block}
+.off{color:#c9d4e6;text-align:center;padding:24px;display:grid;gap:12px;justify-items:center}
+button{font:inherit;font-weight:600;background:var(--red);color:#fff;border:0;border-radius:999px;padding:12px 26px;cursor:pointer;min-height:44px}
 button:hover{background:#cf2d3a}
 button:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
 button:disabled{opacity:.6;cursor:wait}
 button.ghost{background:transparent;color:var(--ink);border:2px solid var(--ink);padding:8px 20px}
-.bar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:16px;min-height:44px}
-.status{color:var(--muted);font-size:.95rem}
+.off button.ghost{color:#fff;border-color:#c9d4e6}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:16px;flex-wrap:wrap}
+.actions{display:flex;gap:8px;flex-wrap:wrap}
+.status{color:var(--muted);font-size:.95rem;flex:1 1 220px}
 .status.ok{color:#14803c;font-weight:600}
 .card{background:var(--card);border-radius:28px;padding:32px;border:1px solid var(--line);min-height:420px}
 .empty{color:var(--muted);display:grid;place-items:center;text-align:center;min-height:356px}
@@ -43,6 +45,23 @@ dd{font-weight:600;text-align:right}
 .track{height:8px;background:var(--line);border-radius:99px;overflow:hidden}
 .fill{height:100%;width:0;background:var(--blue);border-radius:99px;transition:width .2s}
 [hidden]{display:none!important}
+
+/* Phone layout: one column, compact result card with flag beside the name */
+@media(max-width:780px){
+  .sub{margin:10px 0 20px;font-size:1rem}
+  .grid{grid-template-columns:1fr;gap:16px}
+  .cam{border-radius:22px;border-left-width:6px}
+  .card{padding:20px;border-radius:22px;min-height:0}
+  .empty{min-height:110px}
+  .head{display:flex;align-items:center;gap:16px;margin-bottom:16px}
+  .flagimg{width:120px;max-width:42%}
+  .flagbig{font-size:64px}
+  .name{font-size:1.7rem;margin:0}
+  dl{gap:10px 16px;padding-top:14px}
+  .meter{margin-top:16px}
+  .actions{width:100%}
+  .actions button{flex:1}
+}
 @media(prefers-reduced-motion:reduce){.fill{transition:none}}
 </style>
 </head>
@@ -57,11 +76,16 @@ dd{font-weight:600;text-align:right}
         <div class="off" id="off">
           <p>The camera is off.</p>
           <button id="start">Start camera</button>
+          <button class="ghost" id="pickBtn">Upload a photo</button>
+          <input type="file" id="photo" accept="image/*" hidden>
         </div>
       </div>
       <div class="bar">
         <span class="status" id="status" role="status">Waiting to start</span>
-        <button class="ghost" id="stop" hidden>Stop camera</button>
+        <div class="actions">
+          <button class="ghost" id="flip" hidden>Flip camera</button>
+          <button class="ghost" id="stop" hidden>Stop camera</button>
+        </div>
       </div>
     </section>
 
@@ -73,9 +97,11 @@ dd{font-weight:600;text-align:right}
         </div>
       </div>
       <div id="result" hidden>
-        <img class="flagimg" id="flagimg" alt="">
-        <div class="flagbig" id="flagbig" hidden></div>
-        <h2 class="name" id="name"></h2>
+        <div class="head">
+          <img class="flagimg" id="flagimg" alt="">
+          <div class="flagbig" id="flagbig" hidden></div>
+          <h2 class="name" id="name"></h2>
+        </div>
         <dl>
           <dt>Country code</dt><dd id="code"></dd>
           <dt>Phone code</dt><dd id="phone"></dd>
@@ -95,8 +121,9 @@ dd{font-weight:600;text-align:right}
 <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@0.8/dist/teachablemachine-image.min.js"></script>
 <script>
 const MODEL_URL = "https://teachablemachine.withgoogle.com/models/V0kZzSP4Q/";
-const THRESHOLD = 0.8;   // minimum confidence to show a flag
-const STABLE_FRAMES = 3; // same result this many frames in a row before updating
+const THRESHOLD = 0.8;    // minimum confidence to show a flag
+const STABLE_FRAMES = 3;  // same result this many times in a row before updating
+const STEP_MS = 120;      // time between predictions (keeps phones cool)
 
 // name, emoji, country code, phone code, capital, other names the label may use
 const COUNTRIES = [
@@ -132,14 +159,27 @@ COUNTRIES.forEach(c => [c[0], ...c[5].split("|")].filter(Boolean).forEach(k => L
 const NO_FLAG = /^(no flag|none|nothing|background|empty)/;
 
 const $ = id => document.getElementById(id);
-let model, webcam, running = false, shown = null, cand = null, count = 0;
+const video = document.createElement("video");
+video.setAttribute("playsinline", ""); video.setAttribute("autoplay", ""); video.muted = true;
+const canvas = document.createElement("canvas");
+canvas.width = canvas.height = 320;
+const ctx = canvas.getContext("2d");
+
+let model, stream, running = false, facing = "environment", mirror = true;
+let busy = false, last = 0, shown = null, cand = null, count = 0;
 
 function setStatus(text, ok){ $("status").textContent = text; $("status").className = "status" + (ok ? " ok" : ""); }
 
-function showEmpty(){
-  shown = null;
-  $("empty").hidden = false; $("result").hidden = true;
+// Draw the centre square of a video or image onto the canvas
+function draw(src, w, h, flip){
+  const s = Math.min(w, h), sx = (w - s) / 2, sy = (h - s) / 2;
+  ctx.save();
+  if (flip) { ctx.translate(canvas.width, 0); ctx.scale(-1, 1); }
+  ctx.drawImage(src, sx, sy, s, s, 0, 0, canvas.width, canvas.height);
+  ctx.restore();
 }
+
+function showEmpty(){ shown = null; $("empty").hidden = false; $("result").hidden = true; }
 
 function showCountry(label, conf){
   const c = LOOKUP[norm(label)];
@@ -163,45 +203,14 @@ function showCountry(label, conf){
   setStatus("Flag detected", true);
 }
 
-async function start(){
-  $("start").disabled = true;
-  setStatus("Loading the model…");
-  try {
-    model = await tmImage.load(MODEL_URL + "model.json", MODEL_URL + "metadata.json");
-    webcam = new tmImage.Webcam(480, 480, true);
-    await webcam.setup({ facingMode: "environment" });
-    await webcam.play();
-  } catch (e) {
-    console.error(e);
-    $("start").disabled = false;
-    setStatus("Couldn’t start. Allow camera access and open this page in Chrome, Edge or Safari over https or localhost.");
-    return;
-  }
-  $("off").hidden = true;
-  $("cam").appendChild(webcam.canvas);
-  $("stop").hidden = false;
-  running = true;
-  setStatus("Show a flag to the camera");
-  requestAnimationFrame(loop);
-}
-
-function stop(){
-  running = false;
-  if (webcam) { webcam.stop(); webcam.canvas.remove(); }
-  $("off").hidden = false; $("start").disabled = false; $("stop").hidden = true;
-  showEmpty(); setStatus("Camera stopped");
-}
-
-async function loop(){
-  if (!running) return;
-  webcam.update();
-  const preds = await model.predict(webcam.canvas);
+function handle(preds, instant){
   const best = preds.reduce((a, b) => b.probability > a.probability ? b : a);
   let key = "none";
-  if (best.probability >= THRESHOLD && !NO_FLAG.test(norm(best.className))) key = best.className;
-  else if (best.probability < THRESHOLD) key = "unsure";
+  if (best.probability < THRESHOLD) key = "unsure";
+  else if (!NO_FLAG.test(norm(best.className))) key = best.className;
 
   if (key === cand) count++; else { cand = key; count = 1; }
+  if (instant) count = STABLE_FRAMES;
   if (count >= STABLE_FRAMES && key !== shown) {
     if (key === "none") { showEmpty(); setStatus("Show a flag to the camera"); }
     else if (key === "unsure") { showEmpty(); setStatus("Not sure yet. Move the flag closer or into better light."); }
@@ -210,11 +219,114 @@ async function loop(){
   } else if (shown === key && key !== "none" && key !== "unsure") {
     showCountry(key, best.probability);
   }
-  if (running) requestAnimationFrame(loop);
+}
+
+function explain(e){
+  if (!navigator.mediaDevices) return "This browser can’t open the camera here. Open the page in Chrome or Safari, not inside another app.";
+  switch (e && e.name) {
+    case "NotAllowedError": return "Camera access is blocked. Allow the camera for this site in your browser settings, then try again.";
+    case "NotFoundError": return "No camera found on this device. You can upload a photo instead.";
+    case "NotReadableError": return "Another app is using the camera. Close it and try again.";
+    default: return "Couldn’t start the camera" + (e && e.name ? " (" + e.name + ")" : "") + ". You can upload a photo instead.";
+  }
+}
+
+async function loadModel(){
+  if (model) return;
+  setStatus("Loading the model…");
+  model = await tmImage.load(MODEL_URL + "model.json", MODEL_URL + "metadata.json");
+}
+
+function stopStream(){
+  if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+}
+
+async function openCamera(){
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error("unsupported");
+  stopStream();
+  const tries = [
+    { video: { facingMode: { ideal: facing }, width: { ideal: 640 }, height: { ideal: 640 } }, audio: false },
+    { video: true, audio: false }
+  ];
+  let err;
+  for (const c of tries) {
+    try { stream = await navigator.mediaDevices.getUserMedia(c); break; } catch (e) { err = e; }
+  }
+  if (!stream) throw err;
+  video.srcObject = stream;
+  await video.play();
+  const fm = stream.getVideoTracks()[0].getSettings().facingMode;
+  mirror = fm ? fm === "user" : true; // laptop webcams don’t report a facing mode
+}
+
+function setBusy(b){ $("start").disabled = b; $("pickBtn").disabled = b; }
+
+function enterCameraView(label){
+  $("off").hidden = true;
+  if (!canvas.isConnected) $("cam").appendChild(canvas);
+  $("stop").textContent = label; $("stop").hidden = false;
+}
+
+async function start(){
+  setBusy(true);
+  try { await loadModel(); }
+  catch (e) { console.error(e); setBusy(false); return setStatus("Couldn’t load the model. Check your internet connection and reload the page."); }
+  try { await openCamera(); }
+  catch (e) { console.error(e); setBusy(false); return setStatus(explain(e)); }
+  enterCameraView("Stop camera");
+  $("flip").hidden = false;
+  running = true; setBusy(false); cand = null; count = 0;
+  setStatus("Show a flag to the camera");
+  requestAnimationFrame(loop);
+}
+
+function loop(now){
+  if (!running) return;
+  if (video.videoWidth) draw(video, video.videoWidth, video.videoHeight, mirror);
+  if (!busy && now - last > STEP_MS) {
+    busy = true; last = now;
+    model.predict(canvas)
+      .then(p => { if (running) handle(p, false); })
+      .catch(console.error)
+      .finally(() => { busy = false; });
+  }
+  requestAnimationFrame(loop);
+}
+
+function stop(){
+  running = false; stopStream(); canvas.remove();
+  $("off").hidden = false; $("stop").hidden = true; $("flip").hidden = true;
+  cand = null; showEmpty(); setStatus("Camera stopped");
 }
 
 $("start").addEventListener("click", start);
 $("stop").addEventListener("click", stop);
+
+$("flip").addEventListener("click", async () => {
+  facing = facing === "user" ? "environment" : "user";
+  try { await openCamera(); } catch (e) { setStatus(explain(e)); }
+});
+
+$("pickBtn").addEventListener("click", () => $("photo").click());
+$("photo").addEventListener("change", async e => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  setBusy(true);
+  try { await loadModel(); }
+  catch (err) { console.error(err); setBusy(false); return setStatus("Couldn’t load the model. Check your internet connection and reload the page."); }
+  running = false; stopStream(); setBusy(false);
+  const img = new Image();
+  img.onload = async () => {
+    draw(img, img.naturalWidth, img.naturalHeight, false);
+    enterCameraView("Clear photo"); $("flip").hidden = true;
+    shown = null;
+    handle(await model.predict(canvas), true);
+    URL.revokeObjectURL(img.src);
+  };
+  img.onerror = () => setStatus("Couldn’t read that image. Try a different photo.");
+  img.src = URL.createObjectURL(file);
+});
 </script>
 </body>
 </html>
