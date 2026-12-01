@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flag Detection</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#14213d;--paper:#eaf1f8;--card:#fff;--red:#e63946;--blue:#2a5bd7;--muted:#5b6b82;--line:#d5deea}
+*{box-sizing:border-box;margin:0}
+body{background:var(--paper);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;min-height:100vh;padding:clamp(20px,4vw,48px)}
+.wrap{max-width:1040px;margin:0 auto}
+h1,h2{font-family:"Bricolage Grotesque",system-ui,sans-serif;letter-spacing:-.02em}
+h1{font-size:clamp(2.4rem,6vw,4rem);font-weight:800;line-height:1}
+.sub{color:var(--muted);margin:12px 0 32px;font-size:1.05rem;max-width:52ch}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:start}
+@media(max-width:780px){.grid{grid-template-columns:1fr}}
+.cam{position:relative;aspect-ratio:1;background:var(--ink);border-radius:28px;overflow:hidden;display:grid;place-items:center;border-left:10px solid var(--red)}
+.cam canvas{width:100%;height:100%;object-fit:cover;display:block}
+.off{color:#c9d4e6;text-align:center;padding:24px}
+.off p{margin-bottom:18px}
+button{font:inherit;font-weight:600;background:var(--red);color:#fff;border:0;border-radius:999px;padding:12px 26px;cursor:pointer}
+button:hover{background:#cf2d3a}
+button:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+button:disabled{opacity:.6;cursor:wait}
+button.ghost{background:transparent;color:var(--ink);border:2px solid var(--ink);padding:8px 20px}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:16px;min-height:44px}
+.status{color:var(--muted);font-size:.95rem}
+.status.ok{color:#14803c;font-weight:600}
+.card{background:var(--card);border-radius:28px;padding:32px;border:1px solid var(--line);min-height:420px}
+.empty{color:var(--muted);display:grid;place-items:center;text-align:center;min-height:356px}
+.empty h2{color:var(--ink);font-size:1.6rem;margin-bottom:8px}
+.flagimg{width:200px;max-width:70%;border-radius:8px;box-shadow:0 6px 20px rgba(20,33,61,.22);display:block}
+.flagbig{font-size:110px;line-height:1}
+.name{font-size:2.2rem;font-weight:800;margin:20px 0 18px}
+dl{display:grid;grid-template-columns:auto 1fr;gap:12px 24px;border-top:1px solid var(--line);padding-top:18px}
+dt{color:var(--muted)}
+dd{font-weight:600;text-align:right}
+.meter{margin-top:22px}
+.meter span{display:flex;justify-content:space-between;color:var(--muted);font-size:.9rem;margin-bottom:6px}
+.track{height:8px;background:var(--line);border-radius:99px;overflow:hidden}
+.fill{height:100%;width:0;background:var(--blue);border-radius:99px;transition:width .2s}
+[hidden]{display:none!important}
+@media(prefers-reduced-motion:reduce){.fill{transition:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Flag Detection</h1>
+  <p class="sub">Hold a flag up to your camera and see which country it belongs to.</p>
+
+  <div class="grid">
+    <section aria-label="Camera">
+      <div class="cam" id="cam">
+        <div class="off" id="off">
+          <p>The camera is off.</p>
+          <button id="start">Start camera</button>
+        </div>
+      </div>
+      <div class="bar">
+        <span class="status" id="status" role="status">Waiting to start</span>
+        <button class="ghost" id="stop" hidden>Stop camera</button>
+      </div>
+    </section>
+
+    <section class="card" aria-live="polite">
+      <div class="empty" id="empty">
+        <div>
+          <h2>No flag yet</h2>
+          <p>Show a flag to the camera and its details appear here.</p>
+        </div>
+      </div>
+      <div id="result" hidden>
+        <img class="flagimg" id="flagimg" alt="">
+        <div class="flagbig" id="flagbig" hidden></div>
+        <h2 class="name" id="name"></h2>
+        <dl>
+          <dt>Country code</dt><dd id="code"></dd>
+          <dt>Phone code</dt><dd id="phone"></dd>
+          <dt>Capital</dt><dd id="capital"></dd>
+          <dt>Emoji flag</dt><dd id="emoji"></dd>
+        </dl>
+        <div class="meter">
+          <span><b>Confidence</b><b id="pct"></b></span>
+          <div class="track"><div class="fill" id="fill"></div></div>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@1.3.1/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@0.8/dist/teachablemachine-image.min.js"></script>
+<script>
+const MODEL_URL = "https://teachablemachine.withgoogle.com/models/V0kZzSP4Q/";
+const THRESHOLD = 0.8;   // minimum confidence to show a flag
+const STABLE_FRAMES = 3; // same result this many frames in a row before updating
+
+// name, emoji, country code, phone code, capital, other names the label may use
+const COUNTRIES = [
+["Turkey","🇹🇷","TR","+90","Ankara","turkiye|türkiye"],
+["United States","🇺🇸","US","+1","Washington, D.C.","usa|us|united states of america|america"],
+["United Kingdom","🇬🇧","GB","+44","London","uk|great britain|england"],
+["Germany","🇩🇪","DE","+49","Berlin",""],
+["France","🇫🇷","FR","+33","Paris",""],
+["Italy","🇮🇹","IT","+39","Rome",""],
+["Spain","🇪🇸","ES","+34","Madrid",""],
+["Russia","🇷🇺","RU","+7","Moscow",""],
+["China","🇨🇳","CN","+86","Beijing",""],
+["Japan","🇯🇵","JP","+81","Tokyo",""],
+["South Korea","🇰🇷","KR","+82","Seoul","korea"],
+["India","🇮🇳","IN","+91","New Delhi",""],
+["Brazil","🇧🇷","BR","+55","Brasília","brasilia"],
+["Argentina","🇦🇷","AR","+54","Buenos Aires",""],
+["Mexico","🇲🇽","MX","+52","Mexico City",""],
+["Canada","🇨🇦","CA","+1","Ottawa",""],
+["Australia","🇦🇺","AU","+61","Canberra",""],
+["Egypt","🇪🇬","EG","+20","Cairo",""],
+["Saudi Arabia","🇸🇦","SA","+966","Riyadh",""],
+["South Africa","🇿🇦","ZA","+27","Pretoria",""],
+["Indonesia","🇮🇩","ID","+62","Jakarta",""],
+["Pakistan","🇵🇰","PK","+92","Islamabad",""],
+["Nigeria","🇳🇬","NG","+234","Abuja",""],
+["Azerbaijan","🇦🇿","AZ","+994","Baku",""],
+["Bulgaria","🇧🇬","BG","+359","Sofia",""]
+];
+const norm = s => s.toLowerCase().replace(/[^a-zçğıöşü ]/g, " ").replace(/\s+/g, " ").trim();
+const LOOKUP = {};
+COUNTRIES.forEach(c => [c[0], ...c[5].split("|")].filter(Boolean).forEach(k => LOOKUP[norm(k)] = c));
+const NO_FLAG = /^(no flag|none|nothing|background|empty)/;
+
+const $ = id => document.getElementById(id);
+let model, webcam, running = false, shown = null, cand = null, count = 0;
+
+function setStatus(text, ok){ $("status").textContent = text; $("status").className = "status" + (ok ? " ok" : ""); }
+
+function showEmpty(){
+  shown = null;
+  $("empty").hidden = false; $("result").hidden = true;
+}
+
+function showCountry(label, conf){
+  const c = LOOKUP[norm(label)];
+  const pct = Math.round(conf * 100) + "%";
+  $("empty").hidden = true; $("result").hidden = false;
+  $("name").textContent = c ? c[0] : label;
+  $("code").textContent = c ? c[2] : "–";
+  $("phone").textContent = c ? c[3] : "–";
+  $("capital").textContent = c ? c[4] : "–";
+  $("emoji").textContent = c ? c[1] : "–";
+  $("pct").textContent = pct;
+  $("fill").style.width = pct;
+  const img = $("flagimg"), big = $("flagbig");
+  if (c) {
+    big.textContent = c[1];
+    img.hidden = false; big.hidden = true;
+    img.alt = "Flag of " + c[0];
+    img.onerror = () => { img.hidden = true; big.hidden = false; };
+    img.src = "https://flagcdn.com/w320/" + c[2].toLowerCase() + ".png";
+  } else { img.hidden = true; big.hidden = true; }
+  setStatus("Flag detected", true);
+}
+
+async function start(){
+  $("start").disabled = true;
+  setStatus("Loading the model…");
+  try {
+    model = await tmImage.load(MODEL_URL + "model.json", MODEL_URL + "metadata.json");
+    webcam = new tmImage.Webcam(480, 480, true);
+    await webcam.setup({ facingMode: "environment" });
+    await webcam.play();
+  } catch (e) {
+    console.error(e);
+    $("start").disabled = false;
+    setStatus("Couldn’t start. Allow camera access and open this page in Chrome, Edge or Safari over https or localhost.");
+    return;
+  }
+  $("off").hidden = true;
+  $("cam").appendChild(webcam.canvas);
+  $("stop").hidden = false;
+  running = true;
+  setStatus("Show a flag to the camera");
+  requestAnimationFrame(loop);
+}
+
+function stop(){
+  running = false;
+  if (webcam) { webcam.stop(); webcam.canvas.remove(); }
+  $("off").hidden = false; $("start").disabled = false; $("stop").hidden = true;
+  showEmpty(); setStatus("Camera stopped");
+}
+
+async function loop(){
+  if (!running) return;
+  webcam.update();
+  const preds = await model.predict(webcam.canvas);
+  const best = preds.reduce((a, b) => b.probability > a.probability ? b : a);
+  let key = "none";
+  if (best.probability >= THRESHOLD && !NO_FLAG.test(norm(best.className))) key = best.className;
+  else if (best.probability < THRESHOLD) key = "unsure";
+
+  if (key === cand) count++; else { cand = key; count = 1; }
+  if (count >= STABLE_FRAMES && key !== shown) {
+    if (key === "none") { showEmpty(); setStatus("Show a flag to the camera"); }
+    else if (key === "unsure") { showEmpty(); setStatus("Not sure yet. Move the flag closer or into better light."); }
+    else showCountry(key, best.probability);
+    shown = key;
+  } else if (shown === key && key !== "none" && key !== "unsure") {
+    showCountry(key, best.probability);
+  }
+  if (running) requestAnimationFrame(loop);
+}
+
+$("start").addEventListener("click", start);
+$("stop").addEventListener("click", stop);
+</script>
+</body>
+</html>
